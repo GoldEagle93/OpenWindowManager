@@ -6,21 +6,23 @@ A minimal hotkey-only window manager for **macOS Tahoe (26)** and later. Pure Sw
 
 ### Resize focused window (`⌃⌥`)
 
-| Shortcut | Action |
-|----------|--------|
-| `⌃⌥←` | Left half |
-| `⌃⌥→` | Right half |
-| `⌃⌥Z` | Center half |
-| `⌃⌥↑` | Upper half |
-| `⌃⌥↓` | Lower half |
-| `⌃⌥D` | Left third |
-| `⌃⌥F` | Center third |
-| `⌃⌥G` | Right third |
-| `⌃⌥E` | Left two-thirds |
-| `⌃⌥R` | Center two-thirds |
-| `⌃⌥T` | Right two-thirds |
-| `⌃⌥H` `J` `K` `L` | Quarters left → right |
-| `⌃⌥⏎` | Fill screen |
+| Shortcut | Landscape (horizontal) | Portrait (vertical) |
+|----------|------------------------|---------------------|
+| `⌃⌥←` | Left half | Left half *(same)* |
+| `⌃⌥→` | Right half | Right half *(same)* |
+| `⌃⌥↑` | Upper half | Upper half *(same)* |
+| `⌃⌥↓` | Lower half | Lower half *(same)* |
+| `⌃⌥Z` | Center half (horizontal) | Center half (vertical) |
+| `⌃⌥D` | Left third | Top third |
+| `⌃⌥F` | Center third | Middle third |
+| `⌃⌥G` | Right third | Bottom third |
+| `⌃⌥E` | Left two-thirds | Top two-thirds |
+| `⌃⌥R` | Center two-thirds | Middle two-thirds |
+| `⌃⌥T` | Right two-thirds | Bottom two-thirds |
+| `⌃⌥H` `J` `K` `L` | Quarters left → right | Quarters top → bottom |
+| `⌃⌥⏎` | Fill screen | Fill screen |
+
+A display is treated as **portrait** when its usable height is greater than its width.
 
 ### Move window (`⌃⌥⌘`)
 

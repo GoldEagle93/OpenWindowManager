@@ -152,6 +152,69 @@ public enum SelfTests {
         check("upper has smaller Y than lower (AX)") { upper.minY < lower.minY }
         check("upper and lower equal height") { abs(upper.height - lower.height) < 0.001 }
 
+        // Portrait: height > width → thirds / quarters / center-half go vertical.
+        let portrait = CGRect(x: 0, y: 0, width: 800, height: 1200)
+        print("Portrait (vertical) layout")
+        check("portrait orientation") { ScreenOrientation.of(portrait) == .portrait }
+        check("landscape orientation") { ScreenOrientation.of(screen) == .landscape }
+
+        check("portrait left/right halves unchanged") {
+            LayoutCalculator.frame(for: .leftHalf, in: portrait)
+                == CGRect(x: 0, y: 0, width: 400, height: 1200)
+                && LayoutCalculator.frame(for: .rightHalf, in: portrait)
+                == CGRect(x: 400, y: 0, width: 400, height: 1200)
+        }
+        check("portrait upper/lower halves unchanged") {
+            LayoutCalculator.frame(for: .upperHalf, in: portrait)
+                == CGRect(x: 0, y: 0, width: 800, height: 600)
+                && LayoutCalculator.frame(for: .lowerHalf, in: portrait)
+                == CGRect(x: 0, y: 600, width: 800, height: 600)
+        }
+        check("portrait center half is vertical") {
+            LayoutCalculator.frame(for: .centerHalf, in: portrait)
+                == CGRect(x: 0, y: 300, width: 800, height: 600)
+        }
+
+        let pTop = LayoutCalculator.frame(for: .leftThird, in: portrait)
+        let pMid = LayoutCalculator.frame(for: .centerThird, in: portrait)
+        let pBot = LayoutCalculator.frame(for: .rightThird, in: portrait)
+        check("portrait D top third") { pTop == CGRect(x: 0, y: 0, width: 800, height: 400) }
+        check("portrait F center third") { pMid == CGRect(x: 0, y: 400, width: 800, height: 400) }
+        check("portrait G bottom third") { pBot == CGRect(x: 0, y: 800, width: 800, height: 400) }
+        check("portrait thirds sum to height") {
+            pTop.height + pMid.height + pBot.height == portrait.height
+        }
+
+        let pTwoTop = LayoutCalculator.frame(for: .leftTwoThirds, in: portrait)
+        let pTwoMid = LayoutCalculator.frame(for: .centerTwoThirds, in: portrait)
+        let pTwoBot = LayoutCalculator.frame(for: .rightTwoThirds, in: portrait)
+        check("portrait E top two-thirds") {
+            pTwoTop == CGRect(x: 0, y: 0, width: 800, height: 800)
+        }
+        check("portrait R center two-thirds") {
+            pTwoMid == CGRect(x: 0, y: 200, width: 800, height: 800)
+        }
+        check("portrait T bottom two-thirds") {
+            pTwoBot == CGRect(x: 0, y: 400, width: 800, height: 800)
+        }
+
+        let pq1 = LayoutCalculator.frame(for: .quarter1, in: portrait)
+        let pq2 = LayoutCalculator.frame(for: .quarter2, in: portrait)
+        let pq3 = LayoutCalculator.frame(for: .quarter3, in: portrait)
+        let pq4 = LayoutCalculator.frame(for: .quarter4, in: portrait)
+        check("portrait H top quarter") { pq1 == CGRect(x: 0, y: 0, width: 800, height: 300) }
+        check("portrait J second quarter") { pq2 == CGRect(x: 0, y: 300, width: 800, height: 300) }
+        check("portrait K third quarter") { pq3 == CGRect(x: 0, y: 600, width: 800, height: 300) }
+        check("portrait L bottom quarter") { pq4 == CGRect(x: 0, y: 900, width: 800, height: 300) }
+        check("portrait quarters sum to height") {
+            pq1.height + pq2.height + pq3.height + pq4.height == portrait.height
+        }
+        check("all portrait placements contained") {
+            WindowPlacement.allCases.allSatisfy { placement in
+                portrait.contains(LayoutCalculator.frame(for: placement, in: portrait))
+            }
+        }
+
         print("Frame transaction helpers")
         let fromQuarter = CGSize(width: 300, height: 800)
         let toHalf = CGSize(width: 600, height: 800)

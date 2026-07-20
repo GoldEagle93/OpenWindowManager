@@ -20,16 +20,42 @@ public enum WindowPlacement: String, CaseIterable, Sendable {
     case fill
 }
 
+/// Landscape vs portrait tiling for orientation-sensitive placements.
+public enum ScreenOrientation: Sendable {
+    /// Width ≥ height — thirds / quarters / center-half run along the horizontal axis.
+    case landscape
+    /// Height > width — those placements run along the vertical axis instead.
+    case portrait
+
+    public static func of(_ frame: CGRect) -> ScreenOrientation {
+        frame.height > frame.width ? .portrait : .landscape
+    }
+}
+
 /// Pure geometry helpers for tiling a window into a screen frame.
 ///
 /// Coordinate system is **Accessibility / Quartz global screen space**:
 /// origin at the **top-left** of the primary display, **Y increases downward**.
 /// Pass screen frames that already use this system (see `ScreenGeometry`).
+///
+/// Edge halves (left / right / upper / lower) are orientation-independent.
+/// Center half, thirds, two-thirds, and quarters follow the long axis of the screen:
+/// horizontal on landscape monitors, vertical on portrait monitors.
 public enum LayoutCalculator {
     /// Compute the destination frame for `placement` inside `screenFrame`.
+    /// Orientation is inferred from the frame (portrait when height > width).
     public static func frame(
         for placement: WindowPlacement,
         in screenFrame: CGRect
+    ) -> CGRect {
+        frame(for: placement, in: screenFrame, orientation: .of(screenFrame))
+    }
+
+    /// Same as `frame(for:in:)` with an explicit orientation (useful in tests).
+    public static func frame(
+        for placement: WindowPlacement,
+        in screenFrame: CGRect,
+        orientation: ScreenOrientation
     ) -> CGRect {
         let x = screenFrame.origin.x
         let y = screenFrame.origin.y
@@ -37,37 +63,100 @@ public enum LayoutCalculator {
         let h = screenFrame.height
 
         switch placement {
+        // Edge halves — identical on landscape and portrait.
         case .leftHalf:
             return CGRect(x: x, y: y, width: w / 2, height: h)
         case .rightHalf:
             return CGRect(x: x + w / 2, y: y, width: w / 2, height: h)
-        case .centerHalf:
-            return CGRect(x: x + w / 4, y: y, width: w / 2, height: h)
         case .upperHalf:
             // AX: smaller Y is higher on the physical screen
             return CGRect(x: x, y: y, width: w, height: h / 2)
         case .lowerHalf:
             return CGRect(x: x, y: y + h / 2, width: w, height: h / 2)
+
+        case .centerHalf:
+            switch orientation {
+            case .landscape:
+                return CGRect(x: x + w / 4, y: y, width: w / 2, height: h)
+            case .portrait:
+                return CGRect(x: x, y: y + h / 4, width: w, height: h / 2)
+            }
+
         case .leftThird:
-            return CGRect(x: x, y: y, width: w / 3, height: h)
+            switch orientation {
+            case .landscape:
+                return CGRect(x: x, y: y, width: w / 3, height: h)
+            case .portrait:
+                // Top third
+                return CGRect(x: x, y: y, width: w, height: h / 3)
+            }
         case .centerThird:
-            return CGRect(x: x + w / 3, y: y, width: w / 3, height: h)
+            switch orientation {
+            case .landscape:
+                return CGRect(x: x + w / 3, y: y, width: w / 3, height: h)
+            case .portrait:
+                return CGRect(x: x, y: y + h / 3, width: w, height: h / 3)
+            }
         case .rightThird:
-            return CGRect(x: x + 2 * w / 3, y: y, width: w / 3, height: h)
+            switch orientation {
+            case .landscape:
+                return CGRect(x: x + 2 * w / 3, y: y, width: w / 3, height: h)
+            case .portrait:
+                // Bottom third
+                return CGRect(x: x, y: y + 2 * h / 3, width: w, height: h / 3)
+            }
+
         case .leftTwoThirds:
-            return CGRect(x: x, y: y, width: 2 * w / 3, height: h)
+            switch orientation {
+            case .landscape:
+                return CGRect(x: x, y: y, width: 2 * w / 3, height: h)
+            case .portrait:
+                return CGRect(x: x, y: y, width: w, height: 2 * h / 3)
+            }
         case .centerTwoThirds:
-            return CGRect(x: x + w / 6, y: y, width: 2 * w / 3, height: h)
+            switch orientation {
+            case .landscape:
+                return CGRect(x: x + w / 6, y: y, width: 2 * w / 3, height: h)
+            case .portrait:
+                return CGRect(x: x, y: y + h / 6, width: w, height: 2 * h / 3)
+            }
         case .rightTwoThirds:
-            return CGRect(x: x + w / 3, y: y, width: 2 * w / 3, height: h)
+            switch orientation {
+            case .landscape:
+                return CGRect(x: x + w / 3, y: y, width: 2 * w / 3, height: h)
+            case .portrait:
+                return CGRect(x: x, y: y + h / 3, width: w, height: 2 * h / 3)
+            }
+
         case .quarter1:
-            return CGRect(x: x, y: y, width: w / 4, height: h)
+            switch orientation {
+            case .landscape:
+                return CGRect(x: x, y: y, width: w / 4, height: h)
+            case .portrait:
+                return CGRect(x: x, y: y, width: w, height: h / 4)
+            }
         case .quarter2:
-            return CGRect(x: x + w / 4, y: y, width: w / 4, height: h)
+            switch orientation {
+            case .landscape:
+                return CGRect(x: x + w / 4, y: y, width: w / 4, height: h)
+            case .portrait:
+                return CGRect(x: x, y: y + h / 4, width: w, height: h / 4)
+            }
         case .quarter3:
-            return CGRect(x: x + w / 2, y: y, width: w / 4, height: h)
+            switch orientation {
+            case .landscape:
+                return CGRect(x: x + w / 2, y: y, width: w / 4, height: h)
+            case .portrait:
+                return CGRect(x: x, y: y + h / 2, width: w, height: h / 4)
+            }
         case .quarter4:
-            return CGRect(x: x + 3 * w / 4, y: y, width: w / 4, height: h)
+            switch orientation {
+            case .landscape:
+                return CGRect(x: x + 3 * w / 4, y: y, width: w / 4, height: h)
+            case .portrait:
+                return CGRect(x: x, y: y + 3 * h / 4, width: w, height: h / 4)
+            }
+
         case .fill:
             return screenFrame
         }

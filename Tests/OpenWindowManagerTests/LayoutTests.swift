@@ -133,4 +133,55 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(back, cocoa)
         XCTAssertEqual(ax.origin.y, primaryMaxY - cocoa.maxY)
     }
+
+    func testPortraitOrientationUsesVerticalTiles() {
+        let portrait = CGRect(x: 0, y: 0, width: 800, height: 1200)
+        XCTAssertEqual(ScreenOrientation.of(portrait), .portrait)
+        XCTAssertEqual(ScreenOrientation.of(screen), .landscape)
+
+        // Edge halves unchanged.
+        XCTAssertEqual(
+            LayoutCalculator.frame(for: .leftHalf, in: portrait),
+            CGRect(x: 0, y: 0, width: 400, height: 1200)
+        )
+        XCTAssertEqual(
+            LayoutCalculator.frame(for: .upperHalf, in: portrait),
+            CGRect(x: 0, y: 0, width: 800, height: 600)
+        )
+
+        // Center half stacks vertically.
+        XCTAssertEqual(
+            LayoutCalculator.frame(for: .centerHalf, in: portrait),
+            CGRect(x: 0, y: 300, width: 800, height: 600)
+        )
+
+        // Thirds top → bottom.
+        XCTAssertEqual(
+            LayoutCalculator.frame(for: .leftThird, in: portrait),
+            CGRect(x: 0, y: 0, width: 800, height: 400)
+        )
+        XCTAssertEqual(
+            LayoutCalculator.frame(for: .centerThird, in: portrait),
+            CGRect(x: 0, y: 400, width: 800, height: 400)
+        )
+        XCTAssertEqual(
+            LayoutCalculator.frame(for: .rightThird, in: portrait),
+            CGRect(x: 0, y: 800, width: 800, height: 400)
+        )
+
+        // Quarters top → bottom.
+        XCTAssertEqual(
+            LayoutCalculator.frame(for: .quarter1, in: portrait),
+            CGRect(x: 0, y: 0, width: 800, height: 300)
+        )
+        XCTAssertEqual(
+            LayoutCalculator.frame(for: .quarter4, in: portrait),
+            CGRect(x: 0, y: 900, width: 800, height: 300)
+        )
+
+        for placement in WindowPlacement.allCases {
+            let frame = LayoutCalculator.frame(for: placement, in: portrait)
+            XCTAssertTrue(portrait.contains(frame), "\(placement) escapes: \(frame)")
+        }
+    }
 }
