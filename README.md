@@ -60,6 +60,26 @@ Enable the binary (or Terminal / your shell if you launch via `swift run`). Then
 
 Quit with `Control+C`.
 
+## Auto-start at login (no Terminal, no GUI)
+
+Install a per-user Launch Agent. It copies a release build to `~/.local/bin/OpenWindowManager` and starts it at login via `launchd`.
+
+```bash
+./scripts/install-launch-agent.sh
+```
+
+Then enable **Accessibility** for `~/.local/bin/OpenWindowManager` (not Terminal).
+
+| Action | Command |
+|--------|---------|
+| Uninstall agent | `./scripts/uninstall-launch-agent.sh` |
+| Uninstall + delete binary | `./scripts/uninstall-launch-agent.sh --remove-binary` |
+| Status | `launchctl print gui/$(id -u)/com.openwindowmanager` |
+| Logs | `tail -f ~/Library/Logs/OpenWindowManager/openwindowmanager.err.log` |
+
+After code changes, re-run `./scripts/install-launch-agent.sh` to rebuild, replace the binary, and reload the agent.
+
+Do **not** also run OpenWindowManager from Terminal while the agent is loaded (duplicate hotkey registration).
 ## Tests
 
 Layout math and hotkey mapping can be verified without Accessibility:
