@@ -162,6 +162,80 @@ public enum LayoutCalculator {
         }
     }
 
+    /// Distances used by the nudge hotkeys, in Accessibility pixels.
+    public static let nudgeDistance: CGFloat = 20
+    public static let nudgeFineDistance: CGFloat = 1
+    public static let nudgeCoarseDistance: CGFloat = 50
+
+    /// Stretch along the screen's short axis, keeping the other axis unchanged.
+    ///
+    /// Landscape: fill the screen's height; keep the window's x and width.
+    /// Portrait: fill the screen's width; keep the window's y and height.
+    public static func stretchFrame(
+        _ frame: CGRect,
+        in screenFrame: CGRect
+    ) -> CGRect {
+        stretchFrame(frame, in: screenFrame, orientation: .of(screenFrame))
+    }
+
+    /// Same as `stretchFrame(_:in:)` with an explicit orientation (useful in tests).
+    public static func stretchFrame(
+        _ frame: CGRect,
+        in screenFrame: CGRect,
+        orientation: ScreenOrientation
+    ) -> CGRect {
+        switch orientation {
+        case .landscape:
+            return CGRect(
+                x: frame.origin.x,
+                y: screenFrame.origin.y,
+                width: frame.width,
+                height: screenFrame.height
+            )
+        case .portrait:
+            return CGRect(
+                x: screenFrame.origin.x,
+                y: frame.origin.y,
+                width: screenFrame.width,
+                height: frame.height
+            )
+        }
+    }
+
+    /// Slide a window by `amount` pixels without changing its size.
+    ///
+    /// Landscape: negative `direction` is left, positive is right.
+    /// Portrait: negative `direction` is up, positive is down (AX Y increases downward).
+    public static func nudgeFrame(
+        _ frame: CGRect,
+        direction: Int,
+        amount: CGFloat = nudgeDistance,
+        in screenFrame: CGRect
+    ) -> CGRect {
+        nudgeFrame(
+            frame,
+            direction: direction,
+            amount: amount,
+            orientation: .of(screenFrame)
+        )
+    }
+
+    /// Same as `nudgeFrame(_:direction:amount:in:)` with an explicit orientation.
+    public static func nudgeFrame(
+        _ frame: CGRect,
+        direction: Int,
+        amount: CGFloat = nudgeDistance,
+        orientation: ScreenOrientation
+    ) -> CGRect {
+        let delta = CGFloat(direction) * amount
+        switch orientation {
+        case .landscape:
+            return frame.offsetBy(dx: delta, dy: 0)
+        case .portrait:
+            return frame.offsetBy(dx: 0, dy: delta)
+        }
+    }
+
     /// Translate a window frame so its center lands on another screen while
     /// preserving size, clamped so the window stays fully on that screen when possible.
     public static func moveFrame(

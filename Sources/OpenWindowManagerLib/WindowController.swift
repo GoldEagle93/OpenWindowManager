@@ -13,7 +13,7 @@ public enum WindowControllerError: Error, Equatable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .accessibilityNotTrusted:
-            return "Accessibility permission is not granted. Enable OpenWindowManager in System Settings → Privacy & Security → Accessibility."
+            return "Accessibility permission is not granted. Enable OpenWindowManager.app in System Settings → Privacy & Security → Accessibility, then restart (launchctl kickstart -k \"gui/$(id -u)/com.openwindowmanager\")."
         case .noFrontmostApplication:
             return "No frontmost application."
         case .noFocusedWindow:
@@ -48,6 +48,43 @@ public final class WindowController: @unchecked Sendable {
         let screenFrame = axVisibleFrame(containing: current)
         let target = LayoutCalculator.frame(for: placement, in: screenFrame)
         try setAXFrame(target, of: window)
+    }
+
+    /// Fill the screen along its short axis; keep the other axis and that origin.
+    public func stretch() throws {
+        try ensureTrusted()
+        let window = try focusedWindow()
+        try normalizeWindowState(window)
+
+        let current = try axFrame(of: window)
+        let screenFrame = axVisibleFrame(containing: current)
+        let target = LayoutCalculator.stretchFrame(current, in: screenFrame)
+        try setAXFrame(target, of: window)
+    }
+
+    /// Move the focused window by `amount` pixels without resizing.
+    /// Negative `direction` is left (up on portrait); positive is right (down on portrait).
+    public func nudge(
+        direction: Int,
+        amount: CGFloat = LayoutCalculator.nudgeDistance
+    ) throws {
+        try ensureTrusted()
+        let window = try focusedWindow()
+        try normalizeWindowState(window)
+
+        let current = try axFrame(of: window)
+        let screenFrame = axVisibleFrame(containing: current)
+        let target = LayoutCalculator.nudgeFrame(
+            current,
+            direction: direction,
+            amount: amount,
+            in: screenFrame
+        )
+        // Position only — the full shrink/grow transaction is too slow for hold-to-repeat.
+        try writePosition(
+            CGPoint(x: target.origin.x.rounded(), y: target.origin.y.rounded()),
+            of: window
+        )
     }
 
     /// Move the focused window to the adjacent display (left/right), preserving size.
@@ -94,8 +131,10 @@ public final class WindowController: @unchecked Sendable {
 
     // MARK: - Internals
 
+    /// Check Accessibility. Never pass `prompt: true` from a hotkey — that re-opens
+    /// the system dialog on every keypress when TCC is stale.
     private func ensureTrusted() throws {
-        guard Self.isAccessibilityTrusted(prompt: true) else {
+        guard Self.isAccessibilityTrusted(prompt: false) else {
             throw WindowControllerError.accessibilityNotTrusted
         }
     }

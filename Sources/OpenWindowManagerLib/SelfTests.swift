@@ -71,6 +71,28 @@ public enum SelfTests {
 
         check("fill") { LayoutCalculator.frame(for: .fill, in: screen) == screen }
 
+        let window = CGRect(x: 200, y: 300, width: 400, height: 250)
+        check("stretch landscape fills height, keeps x/width") {
+            LayoutCalculator.stretchFrame(window, in: screen)
+                == CGRect(x: 200, y: 50, width: 400, height: 800)
+        }
+        check("nudge left 20px landscape") {
+            LayoutCalculator.nudgeFrame(window, direction: -1, in: screen)
+                == CGRect(x: 180, y: 300, width: 400, height: 250)
+        }
+        check("nudge right 20px landscape") {
+            LayoutCalculator.nudgeFrame(window, direction: 1, in: screen)
+                == CGRect(x: 220, y: 300, width: 400, height: 250)
+        }
+        check("nudge 1px landscape") {
+            LayoutCalculator.nudgeFrame(window, direction: -1, amount: 1, in: screen)
+                == CGRect(x: 199, y: 300, width: 400, height: 250)
+        }
+        check("nudge 50px landscape") {
+            LayoutCalculator.nudgeFrame(window, direction: 1, amount: 50, in: screen)
+                == CGRect(x: 250, y: 300, width: 400, height: 250)
+        }
+
         check("all placements contained") {
             WindowPlacement.allCases.allSatisfy { placement in
                 screen.contains(LayoutCalculator.frame(for: placement, in: screen))
@@ -113,30 +135,170 @@ public enum SelfTests {
         print("HotKey mapping")
         check("leftHalf placement") { HotKeyAction.leftHalf.placement == .leftHalf }
         check("fill placement") { HotKeyAction.fill.placement == .fill }
-        check("move actions have no placement") {
-            HotKeyAction.moveSpaceLeft.placement == nil
+        check("relative actions have no placement") {
+            HotKeyAction.stretch.placement == nil
+                && HotKeyAction.nudgeLeft.placement == nil
+                && HotKeyAction.nudgeFineLeft.placement == nil
+                && HotKeyAction.nudgeCoarseRight.placement == nil
+                && HotKeyAction.moveSpaceLeft.placement == nil
                 && HotKeyAction.moveSpaceRight.placement == nil
         }
+        check("nudge amounts") {
+            HotKeyAction.nudgeLeft.nudge?.amount == 20
+                && HotKeyAction.nudgeFineRight.nudge?.amount == 1
+                && HotKeyAction.nudgeCoarseLeft.nudge?.amount == 50
+                && HotKeyAction.nudgeFineLeft.nudge?.direction == -1
+                && HotKeyAction.fill.nudge == nil
+        }
+        check("nudge repeats while held") {
+            HotKeyAction.nudgeLeft.repeatsWhileHeld
+                && HotKeyAction.nudgeFineRight.repeatsWhileHeld
+                && !HotKeyAction.fill.repeatsWhileHeld
+        }
         check("binding count matches actions") {
-            HotKeyManager.bindings.count == HotKeyAction.allCases.count
+            HotKeyManager.defaultBindings.count == HotKeyAction.allCases.count
         }
 
         let ctrlOpt = UInt32(controlKeyBits | optionKeyBits)
         let ctrlOptCmd = UInt32(controlKeyBits | optionKeyBits | cmdKeyBits)
+        let ctrlOptShift = UInt32(controlKeyBits | optionKeyBits | shiftKeyBits)
         check("left half binding") {
-            HotKeyManager.bindings.contains {
+            HotKeyManager.defaultBindings.contains {
                 $0.action == .leftHalf && $0.keyCode == 123 && $0.modifiers == ctrlOpt
             }
         }
         check("fill binding uses return") {
-            HotKeyManager.bindings.contains {
+            HotKeyManager.defaultBindings.contains {
                 $0.action == .fill && $0.keyCode == 36 && $0.modifiers == ctrlOpt
             }
         }
+        check("stretch uses left bracket") {
+            HotKeyManager.defaultBindings.contains {
+                $0.action == .stretch && $0.keyCode == 33 && $0.modifiers == ctrlOpt
+            }
+        }
+        check("nudge left uses comma") {
+            HotKeyManager.defaultBindings.contains {
+                $0.action == .nudgeLeft && $0.keyCode == 43 && $0.modifiers == ctrlOpt
+            }
+        }
+        check("nudge right uses period") {
+            HotKeyManager.defaultBindings.contains {
+                $0.action == .nudgeRight && $0.keyCode == 47 && $0.modifiers == ctrlOpt
+            }
+        }
+        check("fine nudge uses command") {
+            HotKeyManager.defaultBindings.contains {
+                $0.action == .nudgeFineLeft && $0.keyCode == 43 && $0.modifiers == ctrlOptCmd
+            }
+        }
+        check("coarse nudge uses shift") {
+            HotKeyManager.defaultBindings.contains {
+                $0.action == .nudgeCoarseRight && $0.keyCode == 47 && $0.modifiers == ctrlOptShift
+            }
+        }
         check("space move uses command") {
-            HotKeyManager.bindings.contains {
+            HotKeyManager.defaultBindings.contains {
                 $0.action == .moveSpaceRight && $0.keyCode == 124 && $0.modifiers == ctrlOptCmd
             }
+        }
+
+        print("HotKey config")
+        check("parse ctrl+option+[") {
+            (try? HotKeyShortcut.parse("ctrl+option+["))
+                == HotKeyShortcut(keyCode: 33, modifiers: ctrlOpt)
+        }
+        check("parse comma and period") {
+            (try? HotKeyShortcut.parse("ctrl+option+,"))
+                == HotKeyShortcut(keyCode: 43, modifiers: ctrlOpt)
+                && (try? HotKeyShortcut.parse("ctrl+option+."))
+                == HotKeyShortcut(keyCode: 47, modifiers: ctrlOpt)
+        }
+        check("parse cmd and shift nudge chords") {
+            (try? HotKeyShortcut.parse("ctrl+option+cmd+,"))
+                == HotKeyShortcut(keyCode: 43, modifiers: ctrlOptCmd)
+                && (try? HotKeyShortcut.parse("ctrl+option+shift+."))
+                == HotKeyShortcut(keyCode: 47, modifiers: ctrlOptShift)
+        }
+        check("parse compact symbols") {
+            (try? HotKeyShortcut.parse("⌃⌥←"))
+                == HotKeyShortcut(keyCode: 123, modifiers: ctrlOpt)
+        }
+        check("parse aliases") {
+            (try? HotKeyShortcut.parse("control+opt+leftbracket"))
+                == HotKeyShortcut(keyCode: 33, modifiers: ctrlOpt)
+                && (try? HotKeyShortcut.parse("ctrl+option+comma"))
+                == HotKeyShortcut(keyCode: 43, modifiers: ctrlOpt)
+        }
+        check("reject missing modifier") {
+            (try? HotKeyShortcut.parse("left")) == nil
+        }
+        check("roundtrip default bindings") {
+            HotKeyManager.defaultBindings.allSatisfy { binding in
+                let formatted = binding.shortcut.canonicalString
+                guard let parsed = try? HotKeyShortcut.parse(formatted) else { return false }
+                return parsed.keyCode == binding.keyCode && parsed.modifiers == binding.modifiers
+            }
+        }
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("owm-self-test-\(UUID().uuidString)", isDirectory: true)
+        let tempFile = tempDir.appendingPathComponent("hotkeys.json")
+        do {
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tempDir) }
+
+            try HotKeyConfig.setShortcut(
+                actionName: "fill",
+                shortcut: "ctrl+option+space",
+                fileURL: tempFile
+            )
+            let rebound = HotKeyConfig.resolvedBindings(fileURL: tempFile)
+            check("saved override applies") {
+                rebound.contains {
+                    $0.action == .fill && $0.keyCode == 49 && $0.modifiers == ctrlOpt
+                }
+            }
+            check("unrelated defaults remain") {
+                rebound.contains {
+                    $0.action == .leftHalf && $0.keyCode == 123 && $0.modifiers == ctrlOpt
+                }
+            }
+
+            var conflicted = false
+            do {
+                try HotKeyConfig.setShortcut(
+                    actionName: "stretch",
+                    shortcut: "ctrl+option+space",
+                    fileURL: tempFile
+                )
+            } catch {
+                if case HotKeyConfigError.conflict = error {
+                    conflicted = true
+                }
+            }
+            check("duplicate shortcut rejected") { conflicted }
+
+            try HotKeyConfig.setShortcut(
+                actionName: "fill",
+                shortcut: "ctrl+option+return",
+                fileURL: tempFile
+            )
+            check("restoring default removes override file") {
+                !FileManager.default.fileExists(atPath: tempFile.path)
+            }
+
+            try HotKeyConfig.setShortcut(
+                actionName: "nudge-left",
+                shortcut: "ctrl+option+comma",
+                fileURL: tempFile
+            )
+            check("kebab-case action name accepted") {
+                // Same as default, so no file is written.
+                !FileManager.default.fileExists(atPath: tempFile.path)
+            }
+        } catch {
+            check("hotkey config I/O (\(error))") { false }
         }
 
         print("Coordinate conversion")
@@ -214,6 +376,18 @@ public enum SelfTests {
                 portrait.contains(LayoutCalculator.frame(for: placement, in: portrait))
             }
         }
+        check("stretch portrait fills width, keeps y/height") {
+            LayoutCalculator.stretchFrame(window, in: portrait)
+                == CGRect(x: 0, y: 300, width: 800, height: 250)
+        }
+        check("nudge left is up on portrait") {
+            LayoutCalculator.nudgeFrame(window, direction: -1, in: portrait)
+                == CGRect(x: 200, y: 280, width: 400, height: 250)
+        }
+        check("nudge right is down on portrait") {
+            LayoutCalculator.nudgeFrame(window, direction: 1, in: portrait)
+                == CGRect(x: 200, y: 320, width: 400, height: 250)
+        }
 
         print("Frame transaction helpers")
         let fromQuarter = CGSize(width: 300, height: 800)
@@ -241,4 +415,5 @@ public enum SelfTests {
 // Match controlKey / optionKey / cmdKey from Carbon Events.h.
 private let controlKeyBits: Int = 1 << 12
 private let optionKeyBits: Int = 1 << 11
+private let shiftKeyBits: Int = 1 << 9
 private let cmdKeyBits: Int = 1 << 8

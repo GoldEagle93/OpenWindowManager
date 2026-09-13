@@ -120,9 +120,60 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(HotKeyAction.leftHalf.placement, .leftHalf)
         XCTAssertEqual(HotKeyAction.fill.placement, .fill)
         XCTAssertEqual(HotKeyAction.quarter4.placement, .quarter4)
+        XCTAssertNil(HotKeyAction.stretch.placement)
+        XCTAssertNil(HotKeyAction.nudgeLeft.placement)
+        XCTAssertNil(HotKeyAction.nudgeFineLeft.placement)
+        XCTAssertNil(HotKeyAction.nudgeCoarseRight.placement)
+        XCTAssertEqual(HotKeyAction.nudgeFineLeft.nudge?.amount, 1)
+        XCTAssertEqual(HotKeyAction.nudgeCoarseRight.nudge?.amount, 50)
+        XCTAssertTrue(HotKeyAction.nudgeLeft.repeatsWhileHeld)
         XCTAssertNil(HotKeyAction.moveSpaceLeft.placement)
         XCTAssertNil(HotKeyAction.moveSpaceRight.placement)
-        XCTAssertEqual(HotKeyManager.bindings.count, HotKeyAction.allCases.count)
+        XCTAssertEqual(HotKeyManager.defaultBindings.count, HotKeyAction.allCases.count)
+    }
+
+    func testStretchKeepsOrthogonalAxis() {
+        let window = CGRect(x: 200, y: 300, width: 400, height: 250)
+        XCTAssertEqual(
+            LayoutCalculator.stretchFrame(window, in: screen),
+            CGRect(x: 200, y: 50, width: 400, height: 800)
+        )
+
+        let portrait = CGRect(x: 0, y: 0, width: 800, height: 1200)
+        XCTAssertEqual(
+            LayoutCalculator.stretchFrame(window, in: portrait),
+            CGRect(x: 0, y: 300, width: 800, height: 250)
+        )
+    }
+
+    func testNudgeFollowsOrientation() {
+        let window = CGRect(x: 200, y: 300, width: 400, height: 250)
+        XCTAssertEqual(
+            LayoutCalculator.nudgeFrame(window, direction: -1, in: screen),
+            CGRect(x: 180, y: 300, width: 400, height: 250)
+        )
+        XCTAssertEqual(
+            LayoutCalculator.nudgeFrame(window, direction: 1, in: screen),
+            CGRect(x: 220, y: 300, width: 400, height: 250)
+        )
+
+        let portrait = CGRect(x: 0, y: 0, width: 800, height: 1200)
+        XCTAssertEqual(
+            LayoutCalculator.nudgeFrame(window, direction: -1, in: portrait),
+            CGRect(x: 200, y: 280, width: 400, height: 250)
+        )
+        XCTAssertEqual(
+            LayoutCalculator.nudgeFrame(window, direction: 1, in: portrait),
+            CGRect(x: 200, y: 320, width: 400, height: 250)
+        )
+        XCTAssertEqual(
+            LayoutCalculator.nudgeFrame(window, direction: -1, amount: 1, in: screen),
+            CGRect(x: 199, y: 300, width: 400, height: 250)
+        )
+        XCTAssertEqual(
+            LayoutCalculator.nudgeFrame(window, direction: 1, amount: 50, in: screen),
+            CGRect(x: 250, y: 300, width: 400, height: 250)
+        )
     }
 
     func testAppKitAXConversionIsInverse() {

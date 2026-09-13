@@ -4,13 +4,16 @@ set -euo pipefail
 
 LABEL="com.openwindowmanager"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-INSTALL_DIR="${HOME}/.local/bin"
-BIN_PATH="${INSTALL_DIR}/OpenWindowManager"
+APP_DIR="${HOME}/Applications/OpenWindowManager.app"
+APP_BIN="${APP_DIR}/Contents/MacOS/OpenWindowManager"
+LINK_DIR="${HOME}/.local/bin"
+LINK_PATH="${LINK_DIR}/OpenWindowManager"
 PLIST_DIR="${HOME}/Library/LaunchAgents"
 PLIST_PATH="${PLIST_DIR}/${LABEL}.plist"
 LOG_DIR="${HOME}/Library/Logs/OpenWindowManager"
 UID_NUM="$(id -u)"
 DOMAIN="gui/${UID_NUM}"
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
 echo "==> Building release binary…"
 swift build -c release --package-path "${REPO_ROOT}"
@@ -21,23 +24,46 @@ if [[ ! -x "${BUILT}" ]]; then
   exit 1
 fi
 
-echo "==> Installing binary to ${BIN_PATH}"
-mkdir -p "${INSTALL_DIR}" "${LOG_DIR}" "${PLIST_DIR}"
-# Stop any existing agent so we can replace the binary safely.
+echo "==> Stopping existing Launch Agent (if any)…"
 if launchctl print "${DOMAIN}/${LABEL}" &>/dev/null; then
-  echo "==> Unloading existing Launch Agent…"
   launchctl bootout "${DOMAIN}/${LABEL}" 2>/dev/null || true
 fi
-# Also stop a stray foreground copy if present.
 if pgrep -x OpenWindowManager >/dev/null 2>&1; then
-  echo "==> Stopping running OpenWindowManager process…"
   pkill -x OpenWindowManager 2>/dev/null || true
   sleep 0.3
 fi
 
-cp -f "${BUILT}" "${BIN_PATH}"
-chmod 755 "${BIN_PATH}"
-xattr -d com.apple.quarantine "${BIN_PATH}" 2>/dev/null || true
+# Drop the old bare-binary install so Accessibility is not confused by two copies.
+OLD_BIN="${HOME}/.local/bin/OpenWindowManager"
+if [[ -f "${OLD_BIN}" && ! -L "${OLD_BIN}" ]]; then
+  echo "==> Removing old binary at ${OLD_BIN}"
+  rm -f "${OLD_BIN}"
+fi
+
+echo "==> Installing ${APP_DIR}"
+rm -rf "${APP_DIR}"
+mkdir -p "${APP_DIR}/Contents/MacOS" "${LOG_DIR}" "${PLIST_DIR}" "${LINK_DIR}" "${HOME}/Applications"
+cp "${REPO_ROOT}/scripts/Info.plist" "${APP_DIR}/Contents/Info.plist"
+cp "${BUILT}" "${APP_BIN}"
+chmod 755 "${APP_BIN}"
+printf 'APPL????' > "${APP_DIR}/Contents/PkgInfo"
+xattr -cr "${APP_DIR}" 2>/dev/null || true
+
+# Ad-hoc sign with a stable bundle identifier so System Settings can target the app.
+# Each rebuild still needs Accessibility re-approved (cdhash changes); the installer
+# walks through that below.
+codesign --force --sign - --identifier "${LABEL}" --timestamp=none "${APP_BIN}"
+codesign --force --sign - --identifier "${LABEL}" --timestamp=none "${APP_DIR}"
+
+ln -sfn "${APP_BIN}" "${LINK_PATH}"
+
+if [[ -x "${LSREGISTER}" ]]; then
+  "${LSREGISTER}" -f "${APP_DIR}" >/dev/null 2>&1 || true
+fi
+
+# Drop a stale Settings toggle for this bundle (same name, old signature).
+# Checking AX from Terminal is misleading — Terminal may already be trusted.
+tccutil reset Accessibility "${LABEL}" >/dev/null 2>&1 || true
 
 echo "==> Writing ${PLIST_PATH}"
 cat > "${PLIST_PATH}" <<EOF
@@ -49,12 +75,18 @@ cat > "${PLIST_PATH}" <<EOF
 	<string>${LABEL}</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>${BIN_PATH}</string>
+		<string>${APP_BIN}</string>
+	</array>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>${LABEL}</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>KeepAlive</key>
 	<true/>
+	<key>LimitLoadToSessionType</key>
+	<string>Aqua</string>
 	<key>ProcessType</key>
 	<string>Interactive</string>
 	<key>StandardOutPath</key>
@@ -67,7 +99,6 @@ EOF
 
 echo "==> Loading Launch Agent (${DOMAIN}/${LABEL})…"
 launchctl bootstrap "${DOMAIN}" "${PLIST_PATH}"
-# Ensure it is enabled for future logins.
 launchctl enable "${DOMAIN}/${LABEL}" 2>/dev/null || true
 
 sleep 0.5
@@ -77,26 +108,55 @@ else
   echo "warning: agent may not have loaded; check: launchctl print ${DOMAIN}/${LABEL}" >&2
 fi
 
-if pgrep -x OpenWindowManager >/dev/null 2>&1; then
-  echo "==> OpenWindowManager is running (pid $(pgrep -x OpenWindowManager | tr '\n' ' '))."
-else
-  echo "warning: process not detected yet; see ${LOG_DIR}/openwindowmanager.err.log" >&2
-fi
+SETTINGS_URL="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+open "${SETTINGS_URL}" 2>/dev/null \
+  || open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" 2>/dev/null \
+  || true
 
 cat <<EOF
 
 Installed.
-  Binary:  ${BIN_PATH}
+  App:     ${APP_DIR}
+  CLI:     ${LINK_PATH}
   Plist:   ${PLIST_PATH}
   Logs:    ${LOG_DIR}/
 
-Accessibility:
-  System Settings → Privacy & Security → Accessibility
-  Enable "${BIN_PATH}" (or "OpenWindowManager").
-  If hotkeys do nothing, remove any old Terminal/swift entry and re-add this binary.
+Accessibility (required after every reinstall):
+  System Settings → Privacy & Security → Accessibility just opened.
 
-Useful commands:
-  launchctl print ${DOMAIN}/${LABEL}
-  tail -f ${LOG_DIR}/openwindowmanager.err.log
-  ${REPO_ROOT}/scripts/uninstall-launch-agent.sh
+  1. Turn OFF and remove every OpenWindowManager entry
+     (including ~/.local/bin/OpenWindowManager and Terminal, if listed).
+  2. Click + and add:
+       ${APP_DIR}
+  3. Turn it ON.
+
+macOS keys this permission to the binary's signature. Replacing the app
+makes an old "on" toggle look granted when it is not — that is why hotkeys
+kept asking.
+
 EOF
+
+if [[ -t 0 ]]; then
+  echo "After the toggle is ON, press Enter to restart OpenWindowManager."
+  read -r _
+  echo "==> Restarting Launch Agent…"
+  launchctl kickstart -k "${DOMAIN}/${LABEL}" 2>/dev/null \
+    || (launchctl bootout "${DOMAIN}/${LABEL}" 2>/dev/null || true; launchctl bootstrap "${DOMAIN}" "${PLIST_PATH}")
+  sleep 0.8
+  if "${APP_BIN}" --check-accessibility; then
+    echo "==> Accessibility is granted. Hotkeys should work."
+  else
+    echo "warning: Accessibility still reports untrusted." >&2
+    echo "  Confirm ${APP_DIR} is listed AND enabled, then:" >&2
+    echo "  launchctl kickstart -k ${DOMAIN}/${LABEL}" >&2
+  fi
+else
+  echo "Restart after enabling Accessibility:"
+  echo "  launchctl kickstart -k ${DOMAIN}/${LABEL}"
+fi
+
+echo
+echo "Useful commands:"
+echo "  launchctl print ${DOMAIN}/${LABEL}"
+echo "  tail -f ${LOG_DIR}/openwindowmanager.err.log"
+echo "  ${REPO_ROOT}/scripts/uninstall-launch-agent.sh"

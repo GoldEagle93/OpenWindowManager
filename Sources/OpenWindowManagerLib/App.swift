@@ -11,11 +11,15 @@ public enum OpenWindowManagerApp {
         let windows = WindowController()
 
         if !WindowController.isAccessibilityTrusted(prompt: true) {
+            let target = accessibilityTargetDescription()
             fputs(
                 """
                 OpenWindowManager needs Accessibility permission.
-                System Settings → Privacy & Security → Accessibility → enable this app (or Terminal if launching from there).
-                Re-run after granting access.
+                System Settings → Privacy & Security → Accessibility
+                  → remove any stale OpenWindowManager / Terminal entries
+                  → enable \(target)
+                Then restart this process. The Launch Agent:
+                  launchctl kickstart -k "gui/$(id -u)/com.openwindowmanager"
 
                 """,
                 stderr
@@ -29,8 +33,12 @@ public enum OpenWindowManagerApp {
                     try windows.moveToAdjacentSpace(direction: -1)
                 case .moveSpaceRight:
                     try windows.moveToAdjacentSpace(direction: 1)
+                case .stretch:
+                    try windows.stretch()
                 default:
-                    if let placement = action.placement {
+                    if let nudge = action.nudge {
+                        try windows.nudge(direction: nudge.direction, amount: nudge.amount)
+                    } else if let placement = action.placement {
                         try windows.apply(placement)
                     }
                 }
@@ -58,22 +66,22 @@ public enum OpenWindowManagerApp {
         app.run()
     }
 
+    public static func accessibilityTargetDescription() -> String {
+        let bundle = Bundle.main
+        if bundle.bundleURL.pathExtension == "app" {
+            return bundle.bundleURL.path
+        }
+        if let executable = bundle.executablePath {
+            return executable
+        }
+        return CommandLine.arguments[0]
+    }
+
     private static func printHotKeyHelp() {
-        let lines = [
-            "",
-            "Resize (⌃⌥):",
-            "  ← / →     left / right half",
-            "  ↑ / ↓     upper / lower half",
-            "  Z         center half (vertical center on portrait displays)",
-            "  D / F / G thirds (L/C/R landscape · top/mid/bottom portrait)",
-            "  E / R / T two-thirds (same axis as thirds)",
-            "  H J K L   quarters (L→R landscape · top→bottom portrait)",
-            "  Enter     fill screen",
-            "",
-            "Move display / Space (⌃⌥⌘):",
-            "  ← / →     adjacent monitor (or adjacent Space on a single display)",
-            ""
-        ]
-        print(lines.joined(separator: "\n"))
+        print("")
+        print(HotKeyConfig.listText())
+        print("")
+        print("Change hotkeys: OpenWindowManager --set-hotkey <action> '<shortcut>'")
+        print("")
     }
 }

@@ -21,8 +21,21 @@ A minimal hotkey-only window manager for **macOS Tahoe (26)** and later. Pure Sw
 | `⌃⌥T` | Right two-thirds | Bottom two-thirds |
 | `⌃⌥H` `J` `K` `L` | Quarters left → right | Quarters top → bottom |
 | `⌃⌥⏎` | Fill screen | Fill screen |
+| `⌃⌥[` | Stretch height (keep width & x) | Stretch width (keep height & y) |
 
 A display is treated as **portrait** when its usable height is greater than its width.
+
+### Nudge focused window
+
+Hold `,` or `.` to keep moving. Release to stop.
+
+| Shortcut | Landscape (horizontal) | Portrait (vertical) |
+|----------|------------------------|---------------------|
+| `⌃⌥,` / `⌃⌥.` | 20px left / right | 20px up / down |
+| `⌃⌥⌘,` / `⌃⌥⌘.` | 1px left / right | 1px up / down |
+| `⌃⌥⇧,` / `⌃⌥⇧.` | 50px left / right | 50px up / down |
+
+Size is unchanged. On a portrait display, left/right become up/down.
 
 ### Move window (`⌃⌥⌘`)
 
@@ -56,30 +69,75 @@ On first launch, macOS prompts for **Accessibility**. Grant it under:
 
 **System Settings → Privacy & Security → Accessibility**
 
-Enable the binary (or Terminal / your shell if you launch via `swift run`). Then restart the process.
+Enable **OpenWindowManager.app** (Launch Agent) or Terminal / your shell (if you launch via `swift run`). Then restart the process.
+
+If the toggle is already on but every hotkey still asks, the grant is stale (macOS keys it to the binary signature). Turn it **off**, remove the entry, add `~/Applications/OpenWindowManager.app`, turn it **on**, then restart.
 
 Quit with `Control+C`.
 
+## Change hotkeys
+
+Bindings are saved in:
+
+`~/Library/Application Support/OpenWindowManager/hotkeys.json`
+
+Only keys you change are stored there. Everything else stays at the factory default.
+
+If you installed the Launch Agent, `~/.local/bin/OpenWindowManager` is a symlink to the app binary — either path works.
+
+```bash
+# See every action and its current shortcut
+.build/release/OpenWindowManager --list-hotkeys
+
+# Quotes protect keys the shell treats specially ([ , . +)
+.build/release/OpenWindowManager --set-hotkey fill 'ctrl+option+space'
+.build/release/OpenWindowManager --set-hotkey stretch 'ctrl+option+p'
+.build/release/OpenWindowManager --set-hotkey nudgeLeft 'ctrl+option+comma'
+.build/release/OpenWindowManager --set-hotkey leftHalf 'ctrl+option+h'
+.build/release/OpenWindowManager --set-hotkey moveSpaceLeft 'ctrl+option+cmd+left'
+
+# Restore every hotkey to the factory default
+.build/release/OpenWindowManager --reset-hotkeys
+```
+
+Shortcut form is `modifier+modifier+key`:
+
+- **Modifiers:** `ctrl`, `option`, `cmd`, `shift` (also `⌃` `⌥` `⌘` `⇧`)
+- **Keys:** `a`–`z`, `0`–`9`, `left` `right` `up` `down`, `return`, `space`, `[` `]`, `,` / `comma`, `.` / `period`, `f1`–`f20`
+
+`--list-hotkeys` prints the action names to use with `--set-hotkey` (`leftHalf`, `stretch`, `nudgeLeft`, …). Hyphenated names like `nudge-left` also work.
+
+A shortcut cannot be bound to two actions at once. Rebind the other action first.
+
+Restart OpenWindowManager after changing hotkeys. If the Launch Agent is loaded:
+
+```bash
+launchctl kickstart -k "gui/$(id -u)/com.openwindowmanager"
+```
+
 ## Auto-start at login (no Terminal, no GUI)
 
-Install a per-user Launch Agent. It copies a release build to `~/.local/bin/OpenWindowManager` and starts it at login via `launchd`.
+Install a per-user Launch Agent. It builds a release `.app` at `~/Applications/OpenWindowManager.app` (no Dock icon) and starts it at login via `launchd`. `~/.local/bin/OpenWindowManager` is a symlink for the CLI.
 
 ```bash
 ./scripts/install-launch-agent.sh
 ```
 
-Then enable **Accessibility** for `~/.local/bin/OpenWindowManager` (not Terminal).
+Then enable **Accessibility** for **OpenWindowManager.app** (not Terminal). The installer opens that Settings pane and waits for you to press Enter after the toggle is on.
+
+Reinstalling replaces the app, which invalidates the previous Accessibility grant even if the toggle still looks on. The installer resets that grant and asks you to add the app again.
 
 | Action | Command |
 |--------|---------|
 | Uninstall agent | `./scripts/uninstall-launch-agent.sh` |
-| Uninstall + delete binary | `./scripts/uninstall-launch-agent.sh --remove-binary` |
+| Uninstall + delete app | `./scripts/uninstall-launch-agent.sh --remove-binary` |
 | Status | `launchctl print gui/$(id -u)/com.openwindowmanager` |
 | Logs | `tail -f ~/Library/Logs/OpenWindowManager/openwindowmanager.err.log` |
 
-After code changes, re-run `./scripts/install-launch-agent.sh` to rebuild, replace the binary, and reload the agent.
+After code changes, re-run `./scripts/install-launch-agent.sh` to rebuild, replace the app, and reload the agent.
 
 Do **not** also run OpenWindowManager from Terminal while the agent is loaded (duplicate hotkey registration).
+
 ## Tests
 
 Layout math and hotkey mapping can be verified without Accessibility:
@@ -95,6 +153,7 @@ swift test
 ## How it works
 
 - **Global hotkeys** via Carbon `RegisterEventHotKey` (system frameworks only).
+- **Hotkey overrides** in `~/Library/Application Support/OpenWindowManager/hotkeys.json`.
 - **Window frames** via the Accessibility API (`AXUIElement` position/size).
 - **Spaces** via private CGS helpers (`CGSMoveWindowsToManagedSpace`, etc.). If Spaces cannot be changed (single desktop, API unavailable), the tool moves the window to the adjacent **monitor** instead.
 - Runs as an **accessory** `NSApplication` — no Dock icon, no windows.
@@ -103,4 +162,4 @@ swift test
 
 - Some apps restrict resizing (e.g. fixed-size preference panels); those windows may not tile fully.
 - Space movement relies on undocumented CGS symbols that can change in future macOS releases.
-- No configuration file and no menu bar UI by design.
+- Hotkeys are the only UI; remapping is done from the terminal (see **Change hotkeys**). No menu bar extra.
